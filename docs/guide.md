@@ -1,8 +1,17 @@
 # Lumen Terminal guide
 
+## Get Lumen for Windows x64
+
+- **[Download the installer](https://github.com/laspencer91/LumenTerm/releases/latest/download/LumenTerm-Setup.exe)** and run it to install Lumen Terminal for your Windows account. Setup downloads the Microsoft Edge WebView2 Runtime if needed.
+- **[Download the portable app](https://github.com/laspencer91/LumenTerm/releases/latest/download/LumenTerm.exe)** and open `LumenTerm.exe` directly if you already have WebView2.
+
+Neither option requires Node.js, npm or Rust. The [release page](https://github.com/laspencer91/LumenTerm/releases/latest) includes SHA-256 checksums.
+
 [Preview pinned below](workspace.png) · [Preview pinned on the right](workspace-side.png) · [Highlighted prompts with sample text](prompts.png)
 
-Open **LumenTerm.exe** on Windows. The portable build uses Microsoft Edge WebView2 and starts PowerShell in `D:\Development\Projects` when that directory exists. Otherwise it starts in the user profile. Use `cd` to choose a project before launching an agent.
+## First launch
+
+Lumen starts PowerShell in `D:\Development\Projects` when that directory exists. Otherwise it starts in your user profile. Use `cd` to choose a project before launching an agent.
 
 ## Rich agent replies
 
@@ -83,7 +92,7 @@ Switching tabs and resizing preserve processes. The local WebView2 profile saves
 
 ## Build on Windows
 
-Use a Windows Rust MSVC toolchain, Visual Studio C++ build tools, WebView2 and Node 24. Run from the repository root.
+These steps are only for developers building from source. Use a Windows Rust MSVC toolchain, Visual Studio C++ build tools, WebView2 and Node 24. Run from the repository root.
 
 ```powershell
 npm ci
@@ -92,6 +101,12 @@ npm run release
 ```
 
 The release script embeds the frontend in the executable and copies it to the project root. Close the root copy before replacing it.
+
+To package the release executable as a per-user installer, run the following from the same directory. The installer appears under `src-tauri/target/release/bundle/nsis/`.
+
+```powershell
+npm exec --yes --package=@tauri-apps/cli@2.13.1 -- tauri bundle --bundles nsis --config src-tauri/installer.json --no-binary-patching
+```
 
 ## Tests
 
