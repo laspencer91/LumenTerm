@@ -4,6 +4,8 @@
 /src-tauri/target/
 /src-tauri/gen/
 /.work/
+/release/
+*.dpapi
 /test-results/
 *.log
 *.tsbuildinfo

@@ -1,0 +1,75 @@
+name: Windows release
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-release
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    if: github.repository == 'laspencer91/LumenTerm'
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check release tag
+        shell: pwsh
+        run: |
+          $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_NAME -cne "v$version" -or $version -notmatch '^\d+\.\d+\.\d+$') { throw 'Unexpected tag' }
+          git merge-base --is-ancestor HEAD origin/main
+          if ($LASTEXITCODE -ne 0) { throw 'Release commit must be on main' }
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install build dependencies
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          npm ci --ignore-scripts --no-fund --no-audit
+      - name: Test frontend
+        run: npm test
+      - name: Build portable app
+        run: |
+          $env:RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=build --remap-path-prefix=$env:GITHUB_WORKSPACE=source"
+          "RUSTFLAGS=$env:RUSTFLAGS" >> $env:GITHUB_ENV
+          npm run release
+      - name: Build per-user installer
+        run: npm run installer
+      - name: Sign installer and generate manifest
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: ./scripts/sign-release.ps1 -Tag $env:GITHUB_REF_NAME
+      - name: Test backend and verify the signed release
+        run: |
+          $env:LUMEN_RELEASE_DIR = (Resolve-Path release).Path
+          cargo test --locked --release --manifest-path src-tauri/Cargo.toml
+      - name: Publish completed release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $artifacts = @('LumenTerm-Setup.exe', 'LumenTerm.exe', 'SHA256SUMS.txt', 'latest.json', 'LumenTerm-Setup.exe.sig') | ForEach-Object { "release/$_" }
+          $base = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag"
+          $notes = @"
+          ## Windows x64
+
+          [**Download the installer**]($base/LumenTerm-Setup.exe) for your Windows account, or [download the portable app]($base/LumenTerm.exe) to run it directly with WebView2.
+
+          Installed copies from v0.2.0 onward can check daily and verify signed updates. Choose **Update and restart** after finishing your work. Portable users can open the release page from Lumen. Users on v0.1.0 need to download this release manually.
+
+          The updater signature is separate from Windows code signing. These downloads have no Windows publisher certificate. [SHA-256 checksums]($base/SHA256SUMS.txt) · [User guide](https://github.com/$env:GITHUB_REPOSITORY/blob/$tag/docs/guide.md)
+          "@
+          $notes | Set-Content -Encoding utf8NoBOM "$env:RUNNER_TEMP/release.md"
+          gh release create $tag @artifacts --verify-tag --title "Lumen Terminal $tag" --notes-file "$env:RUNNER_TEMP/release.md" --latest

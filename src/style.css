@@ -147,4 +147,16 @@ input { flex:1; background:#11151c; color:#e8eefa; border:1px solid #39404e; bor
 input:focus { border-color:#539582 }
 input.missing { border-color:#cc6675 }
 .confirm button.danger { color:#ff91a3 }
+footer .offer,.menu>button.offer { color:var(--accent); background:#82e6ca10 }
+button:disabled { opacity:.55; cursor:default }
+.update-note { padding:3px 10px 8px; font-size:12px; color:#bbcad8 }
+.upgrade { top:42%; left:50%; transform:translate(-50%,-50%); width:350px; padding:12px }
+.upgrade h3 { color:var(--accent) }
+.upgrade p { margin:9px 10px; line-height:1.55 }
+.upgrade p[role=alert] { color:#ffae92 }
+.upgrade .row { margin-top:14px; justify-content:flex-end }
+.upgrade button { width:auto; padding:0 12px; color:#d7dce6 }
+.upgrade .primary { background:var(--accent); color:#101a18; font-weight:600 }
+.upgrade .primary:hover { background:#a2f6dc }
+.upgrade button.primary svg { color:inherit }
 @media (max-width:900px) { .tab { width:150px } .window-buttons { margin-left:4px } .window-buttons button { width:38px } }

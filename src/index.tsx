@@ -5,7 +5,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import {
   ChevronDown, ChevronUp, Columns2, Rows2, Plus, Maximize, Minimize, Square, Minus, X,
   Search, Settings2, FolderOpen, SquareTerminal, PanelsTopLeft, Images, Check,
-  PanelRight, Terminal as TerminalIcon, RotateCw, Copy, ArrowUpRight, Sparkles, AppWindow
+  PanelRight, Terminal as TerminalIcon, RotateCw, Copy, ArrowUpRight, Sparkles, AppWindow, Download
 } from 'lucide-solid'
 import '@xterm/xterm/css/xterm.css'
 import './style.css'
@@ -15,8 +15,11 @@ import { Preview, read } from './Preview'
 import { createDeck, type Deck } from './previewDeck'
 import { newSession, newTab, save, workspace as w, update } from './workspace'
 import { leaf } from './links'
+import { createUpdates } from './updates'
 
 const desktop = getCurrentWindow()
+const updates = createUpdates(invoke,localStorage)
+const releases = () => open({target:'https://github.com/laspencer91/LumenTerm/releases/latest',cwd:''})
 const activeIndex = () => w.tabs.findIndex(t => t.id === w.active)
 const tab = () => w.tabs[activeIndex()]
 const activeId = () => tab().active
@@ -36,7 +39,7 @@ function deck(id = w.active) {
 function togglePreview() { deck().toggle(); focus() }
 const [message, setMessage] = createSignal('')
 const [hint, setHint] = createSignal('')
-const [popup, setPopup] = createSignal<''|'profiles'|'settings'|'rename'|'confirm'>('')
+const [popup, setPopup] = createSignal<''|'profiles'|'settings'|'rename'|'confirm'|'upgrade'>('')
 const [searching, setSearching] = createSignal(false)
 const [maximized,setMaximized] = createSignal(false)
 let messageTimer = 0
@@ -55,6 +58,7 @@ function focus() {
   })
 }
 function dismiss() {
+  if (updates.busy() === 'installing') return
   setPopup('')
   setSearching(false)
   setHint('')
@@ -138,13 +142,14 @@ async function paste() {
   catch { report('Clipboard access unavailable. Try Shift + Insert.') }
 }
 function shortcut(e:KeyboardEvent) {
+  if (updates.busy() === 'installing') { e.preventDefault(); e.stopImmediatePropagation(); return }
   let handle: (()=>void) | undefined
   const key = e.key.toLowerCase()
   if (key === 'escape') {
     if (popup() || searching()) handle = dismiss
     else if (deck().large()) handle = () => { deck().setLarge(false); focus() }
     // Keep Escape available for interrupting a running CLI.
-  } else if (popup() === 'rename' || popup() === 'confirm') return
+  } else if (popup() === 'rename' || popup() === 'confirm' || popup() === 'upgrade') return
   else if (e.ctrlKey && e.shiftKey) {
     handle = ({
       t:()=>createTab(), w:()=>closePane(), d:()=>divide('x'), e:()=>divide('y'),
@@ -366,7 +371,10 @@ const keys = [['New tab','Ctrl Shift T'],['Split right / down','Ctrl Shift D / E
 function Popups() {
   let input!: HTMLInputElement
   const kind = untrack(popup)
-  onMount(()=>{if (kind==='rename') {input.focus(); input.select()}})
+  onMount(()=>{
+    if (kind==='rename') {input.focus(); input.select()}
+    if (kind==='upgrade') document.querySelector<HTMLButtonElement>('.upgrade .later')?.focus()
+  })
   const profileLeft = () => document.querySelector('.profiles-button')?.getBoundingClientRect().left || 48
   return <div class="shade" onMouseDown={e=>{if(e.target===e.currentTarget)dismiss()}}>
     <div class={'popup menu '+kind} style={{left:kind==='profiles'?profileLeft()+'px':undefined}}>
@@ -400,8 +408,44 @@ function Popups() {
           onClick={()=>update('highlightPrompts',v=>!v)}>
           Highlight Codex prompts <span/>{w.highlightPrompts?<Check/>:'Off'}
         </button>
+        <h3>Updates · {updates.build()?.version} {updates.build()?.installed ? '' : 'portable'}</h3>
+        <button role="switch" data-pref="daily" aria-checked={updates.automatic()} onClick={updates.toggle}>
+          Check daily <span/>{updates.automatic()?<Check/>:'Off'}
+        </button>
+        <button data-pref="check" disabled={!!updates.busy()} onClick={()=>void updates.check()}>
+          <RotateCw/>{updates.busy()==='checking'?'Checking…':'Check for updates'}
+        </button>
+        <Show when={updates.latest()}>
+          <button class="offer" disabled={!!updates.busy()} onClick={()=>setPopup('upgrade')}>
+            <Download/>Update available · {updates.latest()}
+          </button>
+        </Show>
+        <Show when={updates.message()}><div class="update-note" role="status">{updates.message()}</div></Show>
         <h3>Shortcuts</h3>
         <For each={keys}>{([name,key])=><div class="row">{name}<span/><kbd>{key}</kbd></div>}</For>
+      </Show>
+      <Show when={kind==='upgrade'}>
+        <h3>Lumen Terminal {updates.latest()}</h3>
+        <Show when={updates.build()?.installed} fallback={
+          <p>Download the new portable EXE from GitHub. Replace your copy after you’ve finished working and closed Lumen.</p>
+        }>
+          <p>Restarting ends all running shells and jobs. Lumen will restore your tabs, splits and folders.</p>
+          <p>Finish any work in progress before you update.</p>
+        </Show>
+        <Show when={updates.busy()==='installing'}>
+          <p role="status">Downloading and verifying the installer…</p>
+        </Show>
+        <Show when={updates.message()}><p role="alert">{updates.message()}</p></Show>
+        <div class="row">
+          <button class="later" disabled={!!updates.busy()} onClick={dismiss}>Later</button>
+          <Show when={updates.build()?.installed} fallback={
+            <button class="primary" onClick={releases}>View release <ArrowUpRight/></button>
+          }>
+            <button class="primary" disabled={!!updates.busy()} onClick={()=>void updates.install(()=>save(w))}>
+              Update and restart
+            </button>
+          </Show>
+        </div>
       </Show>
       <Show when={kind==='rename'}>
         <h3>Rename workspace</h3>
@@ -437,6 +481,8 @@ function App() {
     untrack(()=>save(w))
   })
   onMount(()=>{
+    void updates.start().catch(()=>report('Update checks unavailable.'))
+    onCleanup(updates.stop)
     window.addEventListener('keydown',shortcut,true)
     window.addEventListener('contextmenu',e=>e.preventDefault())
     window.addEventListener('beforeunload',()=>save(w))
@@ -452,6 +498,10 @@ function App() {
         <FolderOpen/><span>{session().cwd || profiles[session().profile]}</span><ArrowUpRight/>
       </button>
       <div class="status">{message() || hint()}</div>
+      <Show when={updates.latest()}>
+        <button class="offer" disabled={!!updates.busy()} title={'Lumen Terminal '+updates.latest()}
+          onClick={()=>setPopup('upgrade')}><Download/>Update available</button>
+      </Show>
       <button title="New shell or agent" onClick={()=>setPopup('profiles')}><AppWindow/>{profiles[session().profile]}<ChevronUp/></button>
       <button class="auto" title="Automatically preview new images and agent replies" classList={{on:w.auto}} onClick={()=>update('auto',v=>!v)}><Images/>{w.auto?'Auto preview':'Auto off'}</button>
     </footer>

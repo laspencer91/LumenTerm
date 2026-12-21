@@ -13,6 +13,17 @@ Neither option requires Node.js, npm or Rust. The [release page](https://github.
 
 Lumen starts PowerShell in `D:\Development\Projects` when that directory exists. Otherwise it starts in your user profile. Use `cd` to choose a project before launching an agent.
 
+## Updates
+
+If you use v0.1.0, download the new installer or portable app once. Starting with v0.2.0, Lumen checks GitHub Releases in the background once a day. Open **Preferences** with **Ctrl + comma** to turn off **Check daily** or choose **Check for updates** at any time.
+
+Click **Update available** in the status bar to see the version. **Later** leaves the update available. Background checks never restart Lumen.
+
+- **Installed app** — Finish any running work and close other Lumen windows. Choose **Update and restart** to download and verify the signed installer. Restarting ends running shells and jobs. Lumen restores your workspace and can [resume saved conversations](#reopening-conversations).
+- **Portable app** — Choose **View release** to open GitHub. Download the portable EXE and replace your copy after closing Lumen.
+
+The updater checks the installer signature and the signed version. The initial downloads do not have a Windows publisher certificate.
+
 ## Rich agent replies
 
 Choose **Agents → Codex** or **Agents → Claude Code**. Click an agent's name for a new tab or use the split buttons beside it to launch to the right or below. In a PowerShell pane, `Start-LumenCodex` and `Start-LumenClaude` start the integrated CLI in place. Both forward extra command-line arguments. Each installed CLI handles its own sign-in, permissions and folder trust.
@@ -105,8 +116,10 @@ The release script embeds the frontend in the executable and copies it to the pr
 To package the release executable as a per-user installer, run the following from the same directory. The installer appears under `src-tauri/target/release/bundle/nsis/`.
 
 ```powershell
-npm exec --yes --package=@tauri-apps/cli@2.13.1 -- tauri bundle --bundles nsis --config src-tauri/installer.json --no-binary-patching
+npm run installer
 ```
+
+The NSIS bundler marks the installed executable. Keep the portable copy from `npm run release` separate. To publish a stable release, update the npm, Cargo and Tauri versions and lockfiles together, then push a matching `vX.Y.Z` tag on a commit from `main`. The [Windows workflow](../.github/workflows/release.yml) builds both packages and signs the installer using the repository secret `TAURI_SIGNING_PRIVATE_KEY`. It verifies the assets before publishing the binaries, checksums, signature and `latest.json`. Forks should set their own release URLs, workflow repository and updater key pair.
 
 ## Tests
 
@@ -121,5 +134,7 @@ python tests/agent_restore.py LumenTerm.exe
 ```
 
 The optional Rust launcher test requires both CLIs. The desktop harness requires Python 3.10+, Pillow and websockets 15+. It uses an isolated WebView2 profile, drives the native app, injects representative replies locally and intercepts the last outbound default-app call. Screenshots land in `.work`.
+
+Run `python tests/update_smoke.py LumenTerm.exe path/to/extracted/lumenterm.exe` with the EXE extracted from the NSIS installer. It simulates a newer release and intercepts installation and external navigation. After publishing, append `--live` to verify the GitHub version check from both packages.
 
 The `--restart` check reopens the test profile and verifies that tabs, directories, split panes and the newline preference survive. It also checks that the shells are fresh and inactive tabs start on demand. The agent restore test uses temporary local CLI stand-ins compiled with the Windows .NET Framework compiler. For a single-run startup and idle CPU sample, install psutil in the test environment and append `--measure` to the desktop smoke command. It measures through the debugging connection with a fresh WebView2 profile. Results include instrumentation overhead.
