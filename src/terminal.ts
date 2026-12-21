@@ -6,7 +6,6 @@ import { ImageAddon } from '@xterm/addon-image'
 import { invoke, Channel } from '@tauri-apps/api/core'
 import { kind, linksIn } from './links'
 import { conversation, type Conversation, type Agent, type AgentEvent } from './conversation'
-import { promptHighlights } from './promptStyle'
 
 export const profiles = {
   powershell: 'PowerShell', cmd: 'Command Prompt', wsl: 'WSL', codex: 'Codex', claude: 'Claude Code'
@@ -25,7 +24,7 @@ type Options = {
   remember: (source: Source) => void,
   reply: (data: Reply) => void,
   shiftEnterNewline: () => boolean,
-  resumeAgents: boolean, highlightPrompts: boolean,
+  resumeAgents: boolean,
   auto: () => boolean
 }
 
@@ -33,6 +32,9 @@ type Options = {
 // down flag, modifiers and repeat count. Native editors see Shift+Enter.
 // Byte-oriented clients get LF (Ctrl+J), the newline shortcut in agent prompts.
 const win32ShiftEnter = '\x1b[13;28;10;1;16;1_\x1b[13;28;10;0;16;1_'
+// ConPTY can swallow a bare ESC after receiving Win32 key records, even
+// after mode 9001 is disabled. Preserve a physical Escape as VK_ESCAPE.
+const win32Escape = '\x1b[27;1;27;1;0;1_\x1b[27;1;27;0;0;1_'
 
 function logicalLine(buffer: IBuffer, index: number, completed = false) {
   let start = index, end = index
@@ -124,9 +126,14 @@ export function connect(options: Options) {
     })
   }
   term.attachCustomKeyEventHandler(event => {
-    if (event.type !== 'keydown' || event.key !== 'Enter' || !event.shiftKey ||
-        event.ctrlKey || event.altKey || event.metaKey || event.isComposing ||
-        event.keyCode === 229 || !options.shiftEnterNewline()) return true
+    if (event.type !== 'keydown' || event.ctrlKey || event.altKey || event.metaKey ||
+        event.isComposing || event.keyCode === 229) return true
+    if (event.key === 'Escape' && !event.shiftKey) {
+      event.preventDefault()
+      term.input(win32Escape, true)
+      return false
+    }
+    if (event.key !== 'Enter' || !event.shiftKey || !options.shiftEnterNewline()) return true
     event.preventDefault()
     term.input(win32Input ? win32ShiftEnter : '\n', true)
     return false
@@ -137,13 +144,6 @@ export function connect(options: Options) {
     term.loadAddon(gpu)
   } catch { /* xterm keeps its DOM renderer when WebGL is unavailable. */ }
   term.loadAddon(new ImageAddon({storageLimit: 32, pixelLimit: 8 * 1024 * 1024}))
-  const highlights = promptHighlights(term)
-  let highlightPrompts = options.highlightPrompts
-  function setHighlightPrompts(enabled:boolean) {
-    highlightPrompts = enabled
-    highlights.enable(enabled && agent === 'codex')
-  }
-  setHighlightPrompts(highlightPrompts)
   term.registerLinkProvider({
     provideLinks(y, done) {
       const buffer = term.buffer.active
@@ -318,7 +318,6 @@ export function connect(options: Options) {
   function setAgent(next: Agent | undefined, link?: Conversation) {
     agent = next
     patch({profile:next ?? 'powershell', conversation:link})
-    setHighlightPrompts(highlightPrompts)
   }
   const replies = new Channel<Reply | AgentEvent | {target:string}>()
   replies.onmessage = event => {
@@ -362,10 +361,9 @@ export function connect(options: Options) {
     patch({ended:true})
   })
   return {
-    term, search, resize, setHighlightPrompts,
+    term, search, resize,
     dispose() {
       alive = false
-      highlights.dispose()
       observer.disconnect()
       clearTimeout(ackTimer)
       events.abort()

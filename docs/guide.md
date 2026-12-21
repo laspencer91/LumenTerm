@@ -7,7 +7,7 @@
 
 Neither option requires Node.js, npm or Rust. The [release page](https://github.com/laspencer91/LumenTerm/releases/latest) includes SHA-256 checksums.
 
-[Preview pinned below](workspace.png) · [Preview pinned on the right](workspace-side.png) · [Highlighted prompts with sample text](prompts.png)
+[Preview pinned below](workspace.png) · [Preview pinned on the right](workspace-side.png)
 
 ## First launch
 
@@ -31,8 +31,6 @@ Choose **Agents → Codex** or **Agents → Claude Code**. Click an agent's name
 Completed replies appear as Markdown in the workspace preview, with the source terminal in the header. Local pictures can appear inside the reply even when the agent links to them using a short label. You can scroll the reply separately or expand it to fill the workspace.
 
 In Lumen PowerShell, bare `codex` and `claude` also use the integration. So do `codex resume <UUID>` and `claude --resume <UUID>` or `claude -r <UUID>`. Existing aliases and functions take precedence. Piped input, subcommands and other flags pass through to the installed CLI. Use the explicit launchers when you want integration with custom arguments.
-
-**Highlight Codex prompts** in Preferences adds an accent and a subtle background to user messages, including the context line at the top of the grid. Codex supplies the text. Lumen recognizes the visible `›` prompt marker during integrated Codex sessions. Changing the setting does not edit terminal text, links or scrollback.
 
 ## Workspace preview
 
@@ -131,6 +129,7 @@ cargo test --release --manifest-path src-tauri/Cargo.toml -- --include-ignored
 cargo clippy --release --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 python tests/desktop_smoke.py LumenTerm.exe --restart
 python tests/agent_restore.py LumenTerm.exe
+python tests/escape_smoke.py LumenTerm.exe
 ```
 
 The optional Rust launcher test requires both CLIs. The desktop harness requires Python 3.10+, Pillow and websockets 15+. It uses an isolated WebView2 profile, drives the native app, injects representative replies locally and intercepts the last outbound default-app call. Screenshots land in `.work`.

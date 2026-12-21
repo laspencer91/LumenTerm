@@ -1,7 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { conversation, savedSession } from '../src/conversation.ts'
-import { promptBands } from '../src/promptStyle.ts'
 
 const id = 'e9737e37-b10b-4a66-b7c0-e25241444310'
 const saved = {agent:'codex', id} as const
@@ -24,24 +23,4 @@ test('restore keeps only the folder, shell and active conversation metadata', ()
   assert.deepEqual(savedSession({...session,conversation:undefined},true), shell)
   assert.equal(savedSession({...session,profile:'wsl'},true).conversation, undefined)
   assert.equal(savedSession({...session,cwd:''},true).conversation, undefined)
-})
-
-function visible(lines: string[], cursor: number, wrapped = -1) {
-  const grid = {
-    baseY:5, viewportY:5, cursorY:cursor,
-    getLine(i:number) {
-      const row = i - 5
-      return {isWrapped:row===wrapped, translateToString:()=>lines[row].slice(0,8).trimEnd()}
-    }
-  }
-  return promptBands(grid as Parameters<typeof promptBands>[0],lines.length)
-}
-
-test('Codex highlights context and wrapped prompt rows while leaving the editor and replies alone', () => {
-  assert.deepEqual(visible([
-    '› The last request', '', '• A reply', '  with more text', '', '› A second prompt',
-    'wrap', '  continuation', '', '──────────', '› Ask Codex', '──────────'
-  ], 10, 6), [{row:0,height:1},{row:5,height:3}])
-  assert.deepEqual(visible(['› Editing', '  more text'],1), [])
-  assert.deepEqual(visible(['• blah', '›', '────────', '› placeholder'],1), [])
 })

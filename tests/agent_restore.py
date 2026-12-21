@@ -60,19 +60,6 @@ class Fixture {
     File.WriteAllLines(log, args);
     Console.OutputEncoding = new UTF8Encoding(false);
     Console.Title = "Campaign review";
-    Console.Clear();
-    Console.WriteLine("\u203a Review the campaign simulation");
-    Console.WriteLine();
-    Console.WriteLine("\u2022 All three scenarios passed.");
-    Console.WriteLine();
-    Console.WriteLine("\u203a Show the test results");
-    Console.WriteLine();
-    Console.WriteLine("\u2022 Winter Road     Passed    3.0s");
-    Console.WriteLine("  Two Fires       Passed    4.1s");
-    Console.WriteLine("  Hearthkeep      Passed    2.2s");
-    Console.WriteLine();
-    Console.WriteLine(new string('\u2500', 75));
-    Console.Write("\u203a ");
     for (int i=0; i<1200; i++) {
       if (File.Exists(log + ".exit")) return 0;
       Thread.Sleep(100);
@@ -83,7 +70,6 @@ class Fixture {
 """
 
 STATE = "JSON.parse(localStorage.getItem('lumen-workspace-v1'))"
-BANDS = "document.querySelectorAll('.pane.active .xterm-screen .lumen-prompt-band').length"
 PRIVATE = "never-save-test-" + uuid4().hex
 
 
@@ -138,17 +124,9 @@ def preference(app, name, enabled):
     app.key("Escape", "Escape", 27)
 
 
-def seed(app, folder, binary, agent, prompt_test=False):
+def seed(app, folder, binary, agent, check_isolation=False):
     pane = active(app, folder)
     uid = str(uuid4())
-    print_prompt = ("[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); Clear-Host; "
-                    "[Console]::WriteLine(([string][char]0x203a + ' Review the campaign simulation')); "
-                    "[Console]::WriteLine(''); [Console]::WriteLine(([string][char]0x2022 + ' All three scenarios passed.')); "
-                    "[Console]::WriteLine(''); [Console]::WriteLine(([string][char]0x203a + ' Show the test results'))")
-    if prompt_test:
-        app.enter(print_prompt)
-        time.sleep(.4)
-        assert app.js(BANDS) == 0, "Painted a plain PowerShell line"
     # Use the normal interactive command. Its pane-local wrapper must send
     # the start event, and the process must still be live when Lumen closes.
     app.enter(agent)
@@ -159,15 +137,7 @@ def seed(app, folder, binary, agent, prompt_test=False):
     log.rename(log.with_suffix(".initial"))
     expr = f"{STATE}?.sessions['{pane}']?.conversation"
     if agent == "codex":
-        app.until(BANDS + " >= 2")
-        if prompt_test:
-            app.until("!!document.querySelector('.pane.active .lumen-prompt-band.context')")
-            time.sleep(.2)
-            app.capture("restore-prompts")
-            preference(app, "prompts", False)
-            app.until(BANDS + " === 0")
-            preference(app, "prompts", True)
-            app.until(BANDS + " >= 2")
+        if check_isolation:
             title = {"type": "agent-turn-complete", "thread-id": str(uuid4()),
                      "input-messages": ["Generate a concise, single-line task title of at most "
                                         "36 characters. Do not answer the request.\n\nUser prompt:\n" + PRIVATE],
@@ -181,14 +151,12 @@ def seed(app, folder, binary, agent, prompt_test=False):
         payload = {"type": "agent-turn-complete", "thread-id": uid,
                    "input-messages": [PRIVATE], "last-assistant-message": PRIVATE}
         subprocess.run([str(binary), "--reply", pane, json.dumps(payload)], timeout=8, check=True)
-        if prompt_test:
+        if check_isolation:
             app.until(f"document.querySelector('.preview-doc')?.textContent.includes('{PRIVATE}')")
             subprocess.run([str(binary), "--reply", pane, json.dumps(title)], timeout=8, check=True)
             time.sleep(.3)
             assert not app.js("!!document.querySelector('.preview-host small')"), "Queued title in history"
     else:
-        time.sleep(.4)
-        assert app.js(BANDS) == 0, "Painted a Claude line as Codex"
         start = {"hook_event_name": "SessionStart", "session_id": uid}
         subprocess.run([str(binary), "--claude-session", pane], input=json.dumps(start).encode(), timeout=8, check=True)
         app.until(f"{STATE}?.sessions['{pane}']?.conversation?.id === '{uid}'")
@@ -197,7 +165,7 @@ def seed(app, folder, binary, agent, prompt_test=False):
     app.until(f"{expr}?.id === '{uid}'")
     assert app.js(expr) == {"agent": agent, "id": uid}
     assert PRIVATE not in app.js("JSON.stringify(localStorage)")
-    if prompt_test:
+    if check_isolation:
         preference(app, "resume", False)
         app.until(f"!{expr}")
         preference(app, "resume", True)
@@ -230,8 +198,7 @@ def verify(binary, folder):
     with window(binary, folder) as app:
         active(app, folder)
         preference(app, "resume", True)
-        preference(app, "prompts", True)
-        left = seed(app, folder, binary, "codex", prompt_test=True)
+        left = seed(app, folder, binary, "codex", check_isolation=True)
         app.shortcut("D")
         app.until("document.querySelectorAll('.pane').length === 2")
         right = seed(app, folder, binary, "claude")
@@ -255,7 +222,7 @@ def verify(binary, folder):
         app.until("""[...document.querySelectorAll('.pane-title')].every(t =>
             t.innerText.includes('PowerShell'))""")
         assert len(list(folder.glob("*.args"))) == 3, "Replayed an explicitly exited agent"
-    print("PASS  Codex prompt bands, hidden title isolation, exact per-pane UUID resume, lazy tabs, private storage, agent exit")
+    print("PASS  Hidden title isolation, exact per-pane UUID resume, lazy tabs, private storage, agent exit")
 
 
 if __name__ == "__main__":

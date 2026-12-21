@@ -6,7 +6,7 @@ import { conversation, savedSession } from './conversation'
 type Tab = { id: string, tree: Tree, active: string, name: string, zoom: boolean, preview: PreviewLayout }
 type Workspace = {
   active: string, tabs: Tab[], sessions: Record<string, Session>, auto: boolean, font: number,
-  shiftEnterNewline: boolean, resumeAgents: boolean, highlightPrompts: boolean
+  shiftEnterNewline: boolean, resumeAgents: boolean
 }
 export function newSession(profile: Profile = 'powershell', cwd = ''): Session {
   return {id:crypto.randomUUID(),profile,cwd,title:profiles[profile]}
@@ -27,7 +27,7 @@ function load(): Workspace {
   const first = newSession()
   const tab = newTab(first)
   const initial = {active:tab.id, tabs:[tab], sessions:{[first.id]:first}, auto:true, font:15,
-    shiftEnterNewline:true, resumeAgents:true, highlightPrompts:true}
+    shiftEnterNewline:true, resumeAgents:true}
   try {
     const saved: Workspace = JSON.parse(localStorage.getItem(key) || 'null')
     if (!saved?.tabs?.length || saved.tabs.length > 32) return initial
@@ -58,7 +58,7 @@ function load(): Workspace {
     })
     return { tabs, sessions, active:(tabs[saved.tabs.findIndex(t=>t.id === saved.active)] || tabs[0]).id,
       auto:saved.auto !== false, shiftEnterNewline:saved.shiftEnterNewline !== false,
-      resumeAgents:saved.resumeAgents !== false, highlightPrompts:saved.highlightPrompts !== false,
+      resumeAgents:saved.resumeAgents !== false,
       font:Math.max(10,Math.min(28,Number(saved.font)||15)) }
   } catch { return initial }
 }

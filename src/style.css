@@ -60,10 +60,6 @@ main { flex:1; min-height:0; position:relative; margin:4px 5px 0 }
 .terminal-host .xterm .xterm-viewport { overflow:hidden; background:transparent }
 .xterm .xterm-screen { cursor:inherit }
 .xterm .xterm-screen canvas { display:block }
-.lumen-prompt-layer { position:absolute; inset:0; pointer-events:none; z-index:4; overflow:hidden }
-.lumen-prompt-band { position:absolute; inset-inline:0; background:#55cbb31e;
-  box-shadow:inset 2px 0 #78dfc5a8; border-radius:2px }
-.lumen-prompt-band.context { background:#55cbb32d; box-shadow:inset 2px 0 var(--accent),inset 0 -1px #80e5cb55 }
 .terminal-host .xterm .xterm-scrollable-element>.scrollbar.vertical>.slider {
   border-inline:4px solid transparent; border-radius:8px; background-clip:padding-box
 }

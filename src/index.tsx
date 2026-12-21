@@ -190,7 +190,7 @@ function Pane(props:{id:string,box?:Rect}) {
     connection = connect({
       session:s,element:host,font:w.font,patch:change=>update('sessions',id,change),
       report,hint:setHint,open,auto:()=>w.auto,shiftEnterNewline:()=>w.shiftEnterNewline,remember:d.remember,
-      resumeAgents:w.resumeAgents,highlightPrompts:w.highlightPrompts,
+      resumeAgents:w.resumeAgents,
       preview:d.preview, reply:reply=>d.reply(reply,w.auto,s.title)
     })
     live.set(id,connection)
@@ -198,8 +198,6 @@ function Pane(props:{id:string,box?:Rect}) {
   })
   createEffect(() => {
     const size = w.font
-    const highlight = w.highlightPrompts
-    connection?.setHighlightPrompts(highlight)
     if (connection && connection.term.options.fontSize !== size) {
       connection.term.options.fontSize = size
       connection.resize()
@@ -404,10 +402,6 @@ function Popups() {
           onClick={()=>update('resumeAgents',v=>!v)}>
           Resume agent conversations <span/>{w.resumeAgents?<Check/>:'Off'}
         </button>
-        <button role="switch" data-pref="prompts" aria-checked={w.highlightPrompts}
-          onClick={()=>update('highlightPrompts',v=>!v)}>
-          Highlight Codex prompts <span/>{w.highlightPrompts?<Check/>:'Off'}
-        </button>
         <h3>Updates · {updates.build()?.version} {updates.build()?.installed ? '' : 'portable'}</h3>
         <button role="switch" data-pref="daily" aria-checked={updates.automatic()} onClick={updates.toggle}>
           Check daily <span/>{updates.automatic()?<Check/>:'Off'}
@@ -473,7 +467,7 @@ function App() {
   createEffect(()=>{
     // Persist an agent's ID or explicit exit immediately, even if the window
     // closes next. Avoid subscribing to grid updates or title spinners.
-    void w.active; void w.auto; void w.font; void w.shiftEnterNewline; void w.resumeAgents; void w.highlightPrompts
+    void w.active; void w.auto; void w.font; void w.shiftEnterNewline; void w.resumeAgents
     for (const s of Object.values(w.sessions)) {
       void s.cwd; void s.profile; void s.ended; void s.conversation?.id; void s.conversation?.agent
     }
