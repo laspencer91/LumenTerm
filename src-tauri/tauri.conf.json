@@ -1,0 +1,41 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Lumen Terminal",
+  "identifier": "dev.lumen.terminal",
+  "version": "0.1.0",
+  "build": {
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Lumen Terminal",
+        "width": 1400,
+        "height": 900,
+        "minWidth": 700,
+        "minHeight": 430,
+        "decorations": false,
+        "backgroundColor": "#101216",
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' blob: data:; connect-src ipc: http://ipc.localhost; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'",
+      "capabilities": [{
+        "identifier": "main-ui",
+        "windows": ["main"],
+        "permissions": [
+          "core:window:allow-minimize",
+          "core:window:allow-toggle-maximize",
+          "core:window:allow-start-dragging",
+          "core:window:allow-close",
+          "core:window:allow-is-maximized",
+          "core:event:default"
+        ]
+      }]
+    }
+  },
+  "bundle": { "active": false, "icon": ["icons/icon.ico"] }
+}
