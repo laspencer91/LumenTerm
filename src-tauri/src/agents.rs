@@ -33,10 +33,39 @@ struct Hook {
     cwd: String,
     #[serde(rename = "thread-id")]
     thread_id: serde_json::Value,
+    #[serde(rename = "input-messages")]
+    input_messages: serde_json::Value,
     session_id: serde_json::Value,
     hook_event_name: Option<String>,
     #[serde(rename = "type")]
     kind: Option<String>,
+}
+
+// Codex's temporary title thread inherits notify, including its own thread ID
+// (openai/codex#43384). The legacy event has no source field. Match the TUI's
+// request template as well as the result so user-requested JSON still works.
+fn is_codex_title(hook: &Hook) -> bool {
+    if hook.kind.as_deref() != Some("agent-turn-complete") || hook.hook_event_name.is_some() {
+        return false;
+    }
+    let Some(prompt) = hook.input_messages.get(0).and_then(|v| v.as_str()) else {
+        return false;
+    };
+    if !prompt.starts_with("Generate a concise, single-line task title")
+        || !prompt
+            .lines()
+            .any(|line| matches!(line, "User prompt:" | "Recent conversation messages:"))
+    {
+        return false;
+    }
+    let message = hook.message.as_deref().unwrap_or_default().trim();
+    // An empty auxiliary turn must not supply a resume ID either.
+    message.is_empty()
+        || serde_json::from_str::<serde_json::Value>(message).is_ok_and(|value| {
+            value.as_object().is_some_and(|obj| {
+                obj.len() == 1 && obj.get("title").is_some_and(|t| t.is_string())
+            })
+        })
 }
 
 #[derive(Deserialize, Serialize)]
@@ -117,6 +146,9 @@ fn decode_hook(bytes: &[u8], session_start: bool) -> Option<PaneEvent> {
     }
     let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
     let hook: Hook = serde_json::from_slice(bytes).ok()?;
+    if is_codex_title(&hook) {
+        return None;
+    }
     let event = hook.hook_event_name.as_deref();
     if session_start {
         if !matches!(event, None | Some("SessionStart")) {
@@ -318,6 +350,40 @@ mod tests {
     fn hook(value: Value, session_start: bool) -> Option<Value> {
         let event = decode_hook(value.to_string().as_bytes(), session_start)?;
         Some(serde_json::to_value(event).unwrap())
+    }
+
+    #[test]
+    fn ignore_codex_title_tasks_before_saving_or_previewing_their_thread() {
+        let title = r#"{"title":"Review test results"}"#;
+        let mut payload = json!({
+            "type":"agent-turn-complete", "thread-id":ID,
+            "input-messages":["Generate a concise, single-line task title of at most 36 characters.\n\nUser prompt:\nRun tests"],
+            "last-assistant-message":title
+        });
+        assert!(hook(payload.clone(), false).is_none());
+        payload["input-messages"] = json!([
+            "Generate a concise, single-line task title.\r\n\r\nRecent conversation messages:\r\n<conversation/>"
+        ]);
+        assert!(hook(payload.clone(), false).is_none());
+        payload["last-assistant-message"] = Value::Null;
+        assert!(hook(payload.clone(), false).is_none());
+        payload["last-assistant-message"] = json!(r#"{"result":"passed"}"#);
+        assert!(hook(payload.clone(), false).is_some());
+
+        payload["last-assistant-message"] = json!(title);
+        for input in [
+            json!(["Return only a title as JSON"]),
+            json!([]),
+            Value::Null,
+        ] {
+            payload["input-messages"] = input;
+            let reply = hook(payload.clone(), false).unwrap();
+            assert_eq!(reply["message"], title);
+            assert_eq!(reply["conversation"]["id"], ID);
+        }
+        let claude =
+            json!({"hook_event_name":"Stop","session_id":ID,"last_assistant_message":title});
+        assert_eq!(hook(claude, false).unwrap()["message"], title);
     }
 
     #[test]

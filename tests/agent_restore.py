@@ -157,6 +157,7 @@ def seed(app, folder, binary, agent, prompt_test=False):
     args = log.read_text(encoding="utf-8-sig").splitlines()
     assert args[0] == ("-c" if agent == "codex" else "--settings"), args
     log.rename(log.with_suffix(".initial"))
+    expr = f"{STATE}?.sessions['{pane}']?.conversation"
     if agent == "codex":
         app.until(BANDS + " >= 2")
         if prompt_test:
@@ -167,9 +168,24 @@ def seed(app, folder, binary, agent, prompt_test=False):
             app.until(BANDS + " === 0")
             preference(app, "prompts", True)
             app.until(BANDS + " >= 2")
+            title = {"type": "agent-turn-complete", "thread-id": str(uuid4()),
+                     "input-messages": ["Generate a concise, single-line task title of at most "
+                                        "36 characters. Do not answer the request.\n\nUser prompt:\n" + PRIVATE],
+                     "last-assistant-message": '{"title":"Review test results"}'}
+            # Codex can finish the temporary title thread before or after the real turn.
+            subprocess.run([str(binary), "--reply", pane, json.dumps(title)], timeout=8, check=True)
+            time.sleep(.3)
+            opened = app.js("!!document.querySelector('.preview-host')")
+            stored = app.js(f"!!{expr}")
+            assert not (opened or stored), f"Title opened preview={opened}, saved temporary ID={stored}"
         payload = {"type": "agent-turn-complete", "thread-id": uid,
                    "input-messages": [PRIVATE], "last-assistant-message": PRIVATE}
         subprocess.run([str(binary), "--reply", pane, json.dumps(payload)], timeout=8, check=True)
+        if prompt_test:
+            app.until(f"document.querySelector('.preview-doc')?.textContent.includes('{PRIVATE}')")
+            subprocess.run([str(binary), "--reply", pane, json.dumps(title)], timeout=8, check=True)
+            time.sleep(.3)
+            assert not app.js("!!document.querySelector('.preview-host small')"), "Queued title in history"
     else:
         time.sleep(.4)
         assert app.js(BANDS) == 0, "Painted a Claude line as Codex"
@@ -178,7 +194,6 @@ def seed(app, folder, binary, agent, prompt_test=False):
         app.until(f"{STATE}?.sessions['{pane}']?.conversation?.id === '{uid}'")
         payload = {"hook_event_name": "Stop", "session_id": uid, "last_assistant_message": PRIVATE}
         subprocess.run([str(binary), "--reply", pane], input=json.dumps(payload).encode(), timeout=8, check=True)
-    expr = f"{STATE}?.sessions['{pane}']?.conversation"
     app.until(f"{expr}?.id === '{uid}'")
     assert app.js(expr) == {"agent": agent, "id": uid}
     assert PRIVATE not in app.js("JSON.stringify(localStorage)")
@@ -240,7 +255,7 @@ def verify(binary, folder):
         app.until("""[...document.querySelectorAll('.pane-title')].every(t =>
             t.innerText.includes('PowerShell'))""")
         assert len(list(folder.glob("*.args"))) == 3, "Replayed an explicitly exited agent"
-    print("PASS  Codex prompt bands, exact per-pane UUID resume, lazy tabs, private storage, agent exit")
+    print("PASS  Codex prompt bands, hidden title isolation, exact per-pane UUID resume, lazy tabs, private storage, agent exit")
 
 
 if __name__ == "__main__":
