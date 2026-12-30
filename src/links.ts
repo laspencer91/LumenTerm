@@ -35,10 +35,22 @@ export function linksIn(line: string): Link[] {
     if (value.endsWith(')') && !value.includes('(')) value = value.slice(0, -1)
     add(m.index, value, /^localhost:/i.test(value) ? 'http://' + value : value)
   }
-  // Unquoted paths printed on their own line can contain spaces.
-  const standalone = line.match(/^\s*((?:\/?[A-Za-z]:[\\/]|\.{1,2}[\\/]|~[\\/]|\/mnt\/)[^<>|"\x60\r\n]+?(?:\.\w{1,12}(?::\d+)*|[\\/]))\s*$/)
-  if (standalone && !/\s+(?:[A-Za-z]:|\.{1,2})[\\/]/.test(standalone[1])) {
-    add(line.indexOf(standalone[1]), standalone[1])
+  // Agent replies often print unquoted paths after a bullet or label.
+  // Stop at a file suffix, punctuation, another explicit path or the line end.
+  for (const m of line.matchAll(/(?:^|[\s([=<>|])((?:\/?[A-Za-z]:|\.{1,2}|~)[\\/]|\/mnt\/)/g)) {
+    const from = m.index + m[0].length - m[1].length
+    if (matches.some(link => from >= link.from && from < link.to)) continue
+    const rest = line.slice(from + m[1].length)
+    const stop = rest.search(/[\r\n\t<>"\x60|?*\]]|[.,;!:](?=\s|$)|(?<=[\\/])\s|\s+(?:(?:and|or)\s+)?(?:\/?[a-z]:[\\/]|\.\.?[\\/]|~[\\/]|\/mnt\/|https?:\/\/|file:\/\/\/|localhost:\d+|[-\u2013\u2014]\s)/i)
+    let tail = (stop < 0 ? rest : rest.slice(0, stop)).trimEnd()
+    const file = tail.match(/\.[a-zA-Z]\w{0,11}(?::\d+){0,2}(?:#L\d+(?:-L\d+)?|\(\d+(?:,\d+)?\))?(?=$|[\s):])/)
+    if (file) tail = tail.slice(0, file.index! + file[0].length)
+    else {
+      if (tail.endsWith(')') && !tail.includes('(')) tail = tail.slice(0, -1)
+      // Avoid treating arguments to a relative command as part of its name.
+      if (m[1].startsWith('.') && !/[\\/]$/.test(tail)) continue
+    }
+    if (tail.includes(' ') && !tail.slice(0, file?.index).includes(':')) add(from, m[1] + tail)
   }
   for (const m of line.matchAll(/(?:^|[\s([\x60"'=<>|])((?:\/?[A-Za-z]:[\\/]|\.{1,2}[\\/]|~[\\/]|\/mnt\/|[\p{L}\p{N}_@.-]+[\\/])[^\s\x60"'<>|\])]*|[\p{L}\p{N}_@-][\p{L}\p{N}_.@-]*\.[a-zA-Z][a-zA-Z0-9]{0,11}(?::\d+){0,2}(?:#L\d+)?)/gu)) {
     let value = m[1].replace(/[.,;!]+$/, '')

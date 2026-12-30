@@ -30,6 +30,30 @@ test('terminal links and filenames', () => {
   assert.deepEqual(urls('src\\foo.cs(5,13): error'), ['src\\foo.cs(5,13)'])
 })
 
+test('unquoted agent paths include spaces in the clickable range', () => {
+  for (const [prefix, path, suffix] of [
+    ['', 'D:/Path with space', ''],
+    ['Folder: ', 'D:\\Path with space', '.'],
+    ['  \u2022 ', 'D:/Game Art/Final Render', '  '],
+    ['See ', 'D:/Game Art/Final Render.png', ' for details.'],
+    ['See (', 'C:\\Program Files (x86)\\App\\file name.md', ').'],
+    ['Edited ', '/D:/My Project/file name.ts:42:5', ' today.'],
+    ['Image: ', './render shots/final image.png', '.'],
+    ['Source: ', '/mnt/d/My Game/source file.cs(5,13)', ': error'],
+  ]) {
+    const line = prefix + path + suffix
+    assert.deepEqual(linksIn(line), [{from:prefix.length, to:prefix.length + path.length, target:path}], line)
+  }
+})
+
+test('unquoted paths stop before other links', () => {
+  const urls = (line: string) => linksIn(line).map(v => v.target)
+  assert.deepEqual(urls('D:/First Folder and C:/Second Folder'), ['D:/First Folder', 'C:/Second Folder'])
+  assert.deepEqual(urls('D:/one.png and ./two.png'), ['D:/one.png', './two.png'])
+  assert.deepEqual(urls('D:/My File.md, see https://example.org'), ['D:/My File.md', 'https://example.org'])
+  assert.deepEqual(urls('D:/My Folder | D:/Next Folder'), ['D:/My Folder', 'D:/Next Folder'])
+})
+
 test('workspace preview floats by default and preserves terminal splits on expand', () => {
   const layout = previewLayout()
   const full = {x:0, y:0, w:1005, h:805}

@@ -53,6 +53,7 @@ process.stdin.on('data', b => {
 fs.writeFileSync('keys.ready', 'ready')
 setTimeout(() => process.exit(1), 10000)
 """, encoding="utf-8")
+    (folder / "Path with space").mkdir()
     # An identifiable raster with known dimensions. The PNG is never sent to CDP.
     image = Image.new("RGB", (480, 200))
     draw = ImageDraw.Draw(image)
@@ -168,7 +169,8 @@ class Desktop:
           const el = [...document.querySelectorAll(%s)].find(n => n.offsetWidth);
           if (!el) return;
           el.scrollIntoView({block:'nearest'});
-          const b = el.getBoundingClientRect();
+          // The bounding box of a wrapped link can be centered in empty space.
+          const b = [...el.getClientRects()].at(-1);
           if (b.width && b.height) return [b.x+b.width/2,b.y+b.height/2];
         })()""" % json.dumps(selector))
         self.click_at(x, y, ctrl)
@@ -298,12 +300,13 @@ def verify_replies(app, folder, binary, session):
     app.enter("Write-Output ('.\\wor' + 'king.png')")
     app.until("document.querySelector('.preview-new')?.textContent.trim() === '1 new'")
     assert app.js(reading), "Image output interrupted a document"
+    spaced = (folder / "Path with space").as_posix()
     notify = {
         "type": "agent-turn-complete",
         "cwd": str(folder),
         "last-assistant-message": (
             "## Render checks\n\n| Pass | Status |\n|---|---|\n| Shadows | Complete |\n\n"
-            "[View the final render](./sunset.png)"
+            f"[View the final render](./sunset.png)\n\nFolder: {spaced}"
         ),
     }
     subprocess.run([*helper, json.dumps(notify)], timeout=8, check=True)
@@ -327,6 +330,9 @@ def verify_replies(app, folder, binary, session):
     app.click(".preview-host .preview-doc a", ctrl=True)
     app.until("smoke.opens[2]?.target === './sunset.png'")
     assert app.js("smoke.opens[2].cwd") == str(folder), "Wrong directory for reply link"
+
+    app.click(".preview-host .preview-doc a[title$='Path with space']", ctrl=True)
+    app.until("smoke.opens[3]?.target === " + json.dumps(spaced))
 
     stop = {
         "hook_event_name": "Stop",
@@ -512,6 +518,11 @@ def verify(app, folder, binary):
     app.until(NO_PREVIEW)
     verify_document_policy(app, folder)
     verify_replies(app, folder, binary, original)
+    spaced = (folder / "Path with space").as_posix()
+    app.enter("Write-Output ((Resolve-Path '.\\Path with space').Path.Replace('\\','/'))")
+    x, y = terminal_link(app, spaced)
+    app.click_at(x, y, True)
+    app.until("smoke.opens[4]?.target === " + json.dumps(spaced))
 
     app.click('.preview-host button[title^="Pin preview as a split"]')
     app.until("!!document.querySelector('.preview-host button[title^=\"Float preview over workspace\"]')")
